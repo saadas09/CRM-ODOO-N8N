@@ -1,0 +1,10 @@
+{
+  "name": "n8n-nodes-smartdigital",
+  "version": "0.1.0",
+  "main": "index.js",
+  "n8n": {
+    "nodes": [
+      "dist/SmartDigitalRpc.node.js"
+    ]
+  }
+}

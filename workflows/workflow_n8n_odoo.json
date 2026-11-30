@@ -89,7 +89,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "\nconst f = $input.first().json;\nconst full_name = String(f['Nom complet'] ?? '').trim();\nconst email = String(f['E-mail'] ?? '').trim().toLowerCase();\nconst company = String(f['Entreprise'] ?? '').trim();\nconst service = String(f['Service demandé'] ?? '');\nconst raw = f['Budget estimé (DH)'];\nconst budget_mad = Number(raw);\nconst urgency = f['Urgence'];\nif (!full_name || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Nom ou e-mail invalide');\nif (raw === '' || raw == null || !Number.isFinite(budget_mad) || budget_mad < 0) throw new Error('Budget invalide');\nif (!['IA','Développement web','Application mobile','Conseil'].includes(service)) throw new Error('Service invalide');\nif (!['Urgent','Normal'].includes(urgency)) throw new Error('Urgence invalide');\nif (!f.submittedAt) throw new Error('Horodatage de soumission absent');\nreturn [{json:{submission_id: 'form-' + f.submittedAt + ':' + email, received_at: new Date(f.submittedAt).toISOString(),\nfull_name, email, company, service, budget_mad, urgent:urgency==='Urgent', source:'formulaire web'}}];\n"
+        "jsCode": "function category(score) {\n  return score >= 70 ? 'Chaud' : score >= 40 ? 'Tiède' : 'Froid';\n}\nfunction scoreLead(lead) {\n  const breakdown = {\n    budget: lead.budget_mad >= 10000 ? 40 : 0,\n    urgency: lead.urgent === true ? 30 : 0,\n    service: ['IA', 'Développement web'].includes(lead.service) ? 20 : 0,\n    company: lead.company.trim() ? 10 : 0,\n  };\n  const score = Object.values(breakdown).reduce((a, b) => a + b, 0);\n  return { score, category: category(score), breakdown };\n}\nfunction normalizeSubmission(form) {\n  const clean = (value) => {\n    const text = String(value ?? '');\n    if (/[\\x00-\\x1f\\x7f]/.test(text)) throw new Error('Caractère de contrôle interdit');\n    return text.trim().replace(/\\s+/g, ' ');\n  };\n  const full_name = clean(form['Nom complet']);\n  const email = clean(form['E-mail']).toLowerCase();\n  const company = clean(form['Entreprise']);\n  const service = clean(form['Service demandé']);\n  const rawBudget = form['Budget estimé (DH)'];\n  const budget_mad = Number(rawBudget);\n  const urgency = clean(form['Urgence']);\n  const submittedAt = form.submittedAt;\n  const received = new Date(submittedAt);\n\n  if (!full_name || full_name.length > 200) {\n    throw new Error('Nom invalide');\n  }\n  if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n    throw new Error('E-mail invalide');\n  }\n  if (company.length > 200) {\n    throw new Error('Entreprise invalide');\n  }\n  if (rawBudget === '' || rawBudget == null || !Number.isFinite(budget_mad) || budget_mad < 0 || budget_mad > 1e12) {\n    throw new Error('Budget invalide');\n  }\n  if (!['IA', 'Développement web', 'Application mobile', 'Conseil'].includes(service)) {\n    throw new Error('Service invalide');\n  }\n  if (!['Urgent', 'Normal'].includes(urgency)) {\n    throw new Error('Urgence invalide');\n  }\n  if (typeof submittedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T/.test(submittedAt) || !Number.isFinite(received.getTime())) {\n    throw new Error('Horodatage de soumission invalide');\n  }\n  return {\n    submission_id: 'form-' + submittedAt + ':' + email,\n    received_at: received.toISOString(),\n    full_name, email, company, service, budget_mad,\n    urgent: urgency === 'Urgent',\n    source: 'formulaire web'\n  };\n}\n\nreturn [{json:normalizeSubmission($input.first().json)}];"
       }
     },
     {
@@ -171,7 +171,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "function category(score) {\n  return score >= 70 ? 'Chaud' : score >= 40 ? 'Tiède' : 'Froid';\n}\nfunction scoreLead(lead) {\n  const breakdown = {\n    budget: lead.budget_mad >= 10000 ? 40 : 0,\n    urgency: lead.urgent === true ? 30 : 0,\n    service: ['IA', 'Développement web'].includes(lead.service) ? 20 : 0,\n    company: lead.company.trim() ? 10 : 0,\n  };\n  const score = Object.values(breakdown).reduce((a, b) => a + b, 0);\n  return { score, category: category(score), breakdown };\n}\n\nconst lead = $('Valider et normaliser').first().json; return [{json:{...lead, lead_id:$input.first().json.id, ...scoreLead(lead)}}];"
+        "jsCode": "function category(score) {\n  return score >= 70 ? 'Chaud' : score >= 40 ? 'Tiède' : 'Froid';\n}\nfunction scoreLead(lead) {\n  const breakdown = {\n    budget: lead.budget_mad >= 10000 ? 40 : 0,\n    urgency: lead.urgent === true ? 30 : 0,\n    service: ['IA', 'Développement web'].includes(lead.service) ? 20 : 0,\n    company: lead.company.trim() ? 10 : 0,\n  };\n  const score = Object.values(breakdown).reduce((a, b) => a + b, 0);\n  return { score, category: category(score), breakdown };\n}\nfunction normalizeSubmission(form) {\n  const clean = (value) => {\n    const text = String(value ?? '');\n    if (/[\\x00-\\x1f\\x7f]/.test(text)) throw new Error('Caractère de contrôle interdit');\n    return text.trim().replace(/\\s+/g, ' ');\n  };\n  const full_name = clean(form['Nom complet']);\n  const email = clean(form['E-mail']).toLowerCase();\n  const company = clean(form['Entreprise']);\n  const service = clean(form['Service demandé']);\n  const rawBudget = form['Budget estimé (DH)'];\n  const budget_mad = Number(rawBudget);\n  const urgency = clean(form['Urgence']);\n  const submittedAt = form.submittedAt;\n  const received = new Date(submittedAt);\n\n  if (!full_name || full_name.length > 200) {\n    throw new Error('Nom invalide');\n  }\n  if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n    throw new Error('E-mail invalide');\n  }\n  if (company.length > 200) {\n    throw new Error('Entreprise invalide');\n  }\n  if (rawBudget === '' || rawBudget == null || !Number.isFinite(budget_mad) || budget_mad < 0 || budget_mad > 1e12) {\n    throw new Error('Budget invalide');\n  }\n  if (!['IA', 'Développement web', 'Application mobile', 'Conseil'].includes(service)) {\n    throw new Error('Service invalide');\n  }\n  if (!['Urgent', 'Normal'].includes(urgency)) {\n    throw new Error('Urgence invalide');\n  }\n  if (typeof submittedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T/.test(submittedAt) || !Number.isFinite(received.getTime())) {\n    throw new Error('Horodatage de soumission invalide');\n  }\n  return {\n    submission_id: 'form-' + submittedAt + ':' + email,\n    received_at: received.toISOString(),\n    full_name, email, company, service, budget_mad,\n    urgent: urgency === 'Urgent',\n    source: 'formulaire web'\n  };\n}\n\nconst lead = $('Valider et normaliser').first().json; return [{json:{...lead, lead_id:$input.first().json.id, ...scoreLead(lead)}}];"
       }
     },
     {
@@ -318,30 +318,22 @@
           "name": "SmartDigital SMTP local"
         }
       },
-      "webhookId": "bd81892d-e052-47af-85ff-6f91a74deb0d"
+      "onError": "continueErrorOutput"
     },
     {
       "id": "67a3b0af-0739-5d53-a7ed-1d62d2d71785",
       "name": "Confirmer la bienvenue",
-      "type": "n8n-nodes-base.odoo",
+      "type": "CUSTOM.smartDigitalRpc",
       "typeVersion": 1,
       "position": [
         1920,
         0
       ],
       "parameters": {
-        "resource": "custom",
-        "customResource": "crm.lead",
-        "operation": "update",
-        "fieldsToCreateOrUpdate": {
-          "fields": [
-            {
-              "fieldName": "sd_welcome_at",
-              "fieldValue": "={{ $now.toUTC().toFormat('yyyy-MM-dd HH:mm:ss') }}"
-            }
-          ]
-        },
-        "customResourceId": "={{ $('Créer ou retrouver le lead').first().json.id }}"
+        "method": "sd_finish_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "reservationId": "={{ $('Reserver welcome').first().json.result }}",
+        "outcome": "sent"
       },
       "credentials": {
         "odooApi": {
@@ -468,34 +460,22 @@
           "name": "SmartDigital SMTP local"
         }
       },
-      "webhookId": "c7a0e3aa-fe4e-4c02-bc72-93bcf509f989"
+      "onError": "continueErrorOutput"
     },
     {
       "id": "4a1df6b8-bd0e-5d31-8ad4-4923aa010825",
       "name": "Confirmer la relance",
-      "type": "n8n-nodes-base.odoo",
+      "type": "CUSTOM.smartDigitalRpc",
       "typeVersion": 1,
       "position": [
         3120,
         0
       ],
       "parameters": {
-        "resource": "custom",
-        "customResource": "crm.lead",
-        "operation": "update",
-        "fieldsToCreateOrUpdate": {
-          "fields": [
-            {
-              "fieldName": "sd_followup_at",
-              "fieldValue": "={{ $now.toUTC().toFormat('yyyy-MM-dd HH:mm:ss') }}"
-            },
-            {
-              "fieldName": "sd_stop_reason",
-              "fieldValue": "Relance envoyée"
-            }
-          ]
-        },
-        "customResourceId": "={{ $('Créer ou retrouver le lead').first().json.id }}"
+        "method": "sd_finish_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "reservationId": "={{ $('Reserver followup').first().json.result }}",
+        "outcome": "sent"
       },
       "credentials": {
         "odooApi": {
@@ -575,31 +555,22 @@
           "name": "SmartDigital SMTP local"
         }
       },
-      "onError": "continueErrorOutput",
-      "webhookId": "189157ea-f069-49a1-a7dc-61db446bac68"
+      "onError": "continueErrorOutput"
     },
     {
       "id": "edf03e5b-54e7-5357-b5a1-ad8904ddcf1a",
       "name": "Confirmer la notification",
-      "type": "n8n-nodes-base.odoo",
+      "type": "CUSTOM.smartDigitalRpc",
       "typeVersion": 1,
       "position": [
         1920,
         -320
       ],
       "parameters": {
-        "resource": "custom",
-        "customResource": "crm.lead",
-        "operation": "update",
-        "fieldsToCreateOrUpdate": {
-          "fields": [
-            {
-              "fieldName": "sd_notification_at",
-              "fieldValue": "={{ $now.toUTC().toFormat('yyyy-MM-dd HH:mm:ss') }}"
-            }
-          ]
-        },
-        "customResourceId": "={{ $('Créer ou retrouver le lead').first().json.id }}"
+        "method": "sd_finish_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "reservationId": "={{ $('Reserver notification').first().json.result }}",
+        "outcome": "sent"
       },
       "credentials": {
         "odooApi": {
@@ -618,6 +589,465 @@
         -520
       ],
       "parameters": {}
+    },
+    {
+      "id": "140bb3dd-b331-5e11-879c-a965037b337d",
+      "name": "Reserver welcome",
+      "type": "CUSTOM.smartDigitalRpc",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        600
+      ],
+      "parameters": {
+        "method": "sd_reserve_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "kind": "welcome"
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "d243e213-a4c7-5df0-8c8b-eb576a08b640",
+      "name": "Reservation obtenue welcome",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Reservation obtenue welcome",
+              "leftValue": "={{ Number.isInteger($json.result) && $json.result > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "65991858-1608-54dd-9044-9dea03e1be20",
+      "name": "Relire avant SMTP welcome",
+      "type": "n8n-nodes-base.odoo",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        600
+      ],
+      "parameters": {
+        "resource": "custom",
+        "customResource": "crm.lead",
+        "operation": "get",
+        "customResourceId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "options": {
+          "fieldsList": [
+            "name",
+            "contact_name",
+            "email_from",
+            "active",
+            "probability",
+            "stage_id",
+            "sd_handled",
+            "sd_opt_out",
+            "sd_welcome_at",
+            "sd_notification_at",
+            "sd_followup_at",
+            "sd_service",
+            "sd_score",
+            "sd_category",
+            "sd_budget",
+            "sd_urgent",
+            "partner_name",
+            "sd_breakdown"
+          ]
+        }
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "09851b33-1bbf-58bd-a8ff-5fa84850fbf5",
+      "name": "Encore eligible welcome",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Encore eligible welcome",
+              "leftValue": "={{ !!$json.id && $json.active && !$json.sd_opt_out }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8a056bf2-fa30-5781-b543-6f04254c4d5f",
+      "name": "Resultat SMTP inconnu welcome",
+      "type": "CUSTOM.smartDigitalRpc",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        600
+      ],
+      "parameters": {
+        "method": "sd_finish_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "reservationId": "={{ $('Reserver welcome').first().json.result }}",
+        "outcome": "unknown"
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "1b6e9502-bdbd-5899-b5a3-69ac1134a0e9",
+      "name": "Reserver notification",
+      "type": "CUSTOM.smartDigitalRpc",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        600
+      ],
+      "parameters": {
+        "method": "sd_reserve_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "kind": "notification"
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "1251e3db-8eb4-5132-a333-963cb202beb5",
+      "name": "Reservation obtenue notification",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Reservation obtenue notification",
+              "leftValue": "={{ Number.isInteger($json.result) && $json.result > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "25f21b84-ddcb-519a-abe4-53addbd8274a",
+      "name": "Relire avant SMTP notification",
+      "type": "n8n-nodes-base.odoo",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        600
+      ],
+      "parameters": {
+        "resource": "custom",
+        "customResource": "crm.lead",
+        "operation": "get",
+        "customResourceId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "options": {
+          "fieldsList": [
+            "name",
+            "contact_name",
+            "email_from",
+            "active",
+            "probability",
+            "stage_id",
+            "sd_handled",
+            "sd_opt_out",
+            "sd_welcome_at",
+            "sd_notification_at",
+            "sd_followup_at",
+            "sd_service",
+            "sd_score",
+            "sd_category",
+            "sd_budget",
+            "sd_urgent",
+            "partner_name",
+            "sd_breakdown"
+          ]
+        }
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "bda4a96d-e03a-5a1d-8fd6-120488f857fd",
+      "name": "Encore eligible notification",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Encore eligible notification",
+              "leftValue": "={{ !!$json.id && $json.active && !$json.sd_opt_out }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f512feb6-cbcd-516a-81e0-6bf8929ee8c6",
+      "name": "Resultat SMTP inconnu notification",
+      "type": "CUSTOM.smartDigitalRpc",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        600
+      ],
+      "parameters": {
+        "method": "sd_finish_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "reservationId": "={{ $('Reserver notification').first().json.result }}",
+        "outcome": "unknown"
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "241e7cde-5810-53bd-b25f-6e5fd6a9e957",
+      "name": "Reserver followup",
+      "type": "CUSTOM.smartDigitalRpc",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        600
+      ],
+      "parameters": {
+        "method": "sd_reserve_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "kind": "followup"
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "258a8a97-4338-54cc-87ac-a7f845e55630",
+      "name": "Reservation obtenue followup",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Reservation obtenue followup",
+              "leftValue": "={{ Number.isInteger($json.result) && $json.result > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0c5b5cc0-e37c-5ac1-a716-3477966ea297",
+      "name": "Relire avant SMTP followup",
+      "type": "n8n-nodes-base.odoo",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        600
+      ],
+      "parameters": {
+        "resource": "custom",
+        "customResource": "crm.lead",
+        "operation": "get",
+        "customResourceId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "options": {
+          "fieldsList": [
+            "name",
+            "contact_name",
+            "email_from",
+            "active",
+            "probability",
+            "stage_id",
+            "sd_handled",
+            "sd_opt_out",
+            "sd_welcome_at",
+            "sd_notification_at",
+            "sd_followup_at",
+            "sd_service",
+            "sd_score",
+            "sd_category",
+            "sd_budget",
+            "sd_urgent",
+            "partner_name",
+            "sd_breakdown"
+          ]
+        }
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
+    },
+    {
+      "id": "3c3625fa-4337-5bbd-9e02-c7ed980be00b",
+      "name": "Encore eligible followup",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Encore eligible followup",
+              "leftValue": "={{ !!$json.id && $json.active && !$json.sd_opt_out && !$json.sd_handled && $json.probability < 100 && !!$json.sd_welcome_at }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ae5dc557-979a-59a6-a0cf-d330d2b5e808",
+      "name": "Resultat SMTP inconnu followup",
+      "type": "CUSTOM.smartDigitalRpc",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        600
+      ],
+      "parameters": {
+        "method": "sd_finish_delivery",
+        "leadId": "={{ $('Créer ou retrouver le lead').first().json.id }}",
+        "reservationId": "={{ $('Reserver followup').first().json.result }}",
+        "outcome": "unknown"
+      },
+      "credentials": {
+        "odooApi": {
+          "id": "smartdigital-odoo",
+          "name": "SmartDigital Odoo"
+        }
+      }
     }
   ],
   "connections": {
@@ -696,7 +1126,7 @@
       "main": [
         [
           {
-            "node": "Bienvenue personnalisée",
+            "node": "Reserver welcome",
             "type": "main",
             "index": 0
           }
@@ -715,6 +1145,13 @@
         [
           {
             "node": "Confirmer la bienvenue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultat SMTP inconnu welcome",
             "type": "main",
             "index": 0
           }
@@ -758,7 +1195,7 @@
       "main": [
         [
           {
-            "node": "Relance personnalisée",
+            "node": "Reserver followup",
             "type": "main",
             "index": 0
           }
@@ -780,6 +1217,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Resultat SMTP inconnu followup",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -787,7 +1231,7 @@
       "main": [
         [
           {
-            "node": "Notifier les commerciaux",
+            "node": "Reserver notification",
             "type": "main",
             "index": 0
           }
@@ -805,7 +1249,139 @@
         ],
         [
           {
-            "node": "Erreur notification à reprendre",
+            "node": "Resultat SMTP inconnu notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserver welcome": {
+      "main": [
+        [
+          {
+            "node": "Reservation obtenue welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservation obtenue welcome": {
+      "main": [
+        [
+          {
+            "node": "Relire avant SMTP welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relire avant SMTP welcome": {
+      "main": [
+        [
+          {
+            "node": "Encore eligible welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encore eligible welcome": {
+      "main": [
+        [
+          {
+            "node": "Bienvenue personnalisée",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserver notification": {
+      "main": [
+        [
+          {
+            "node": "Reservation obtenue notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservation obtenue notification": {
+      "main": [
+        [
+          {
+            "node": "Relire avant SMTP notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relire avant SMTP notification": {
+      "main": [
+        [
+          {
+            "node": "Encore eligible notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encore eligible notification": {
+      "main": [
+        [
+          {
+            "node": "Notifier les commerciaux",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserver followup": {
+      "main": [
+        [
+          {
+            "node": "Reservation obtenue followup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservation obtenue followup": {
+      "main": [
+        [
+          {
+            "node": "Relire avant SMTP followup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relire avant SMTP followup": {
+      "main": [
+        [
+          {
+            "node": "Encore eligible followup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encore eligible followup": {
+      "main": [
+        [
+          {
+            "node": "Relance personnalisée",
             "type": "main",
             "index": 0
           }
@@ -813,12 +1389,12 @@
       ]
     }
   },
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "timezone": "Africa/Casablanca",
-    "saveDataSuccessExecution": "all",
-    "saveDataErrorExecution": "all"
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
   },
-  "active": false,
   "pinData": {}
 }

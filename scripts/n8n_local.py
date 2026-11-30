@@ -3,9 +3,9 @@ import http.cookiejar
 import json
 import secrets
 import urllib.request
-from setup import ROOT
+from setup import ROOT, env_values
 
-BASE = 'http://127.0.0.1:5678'
+BASE = 'http://127.0.0.1:' + env_values().get('N8N_PORT', '5678')
 
 
 def session():

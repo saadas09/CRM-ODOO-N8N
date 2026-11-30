@@ -5,3 +5,5 @@ __pycache__/
 node_modules/
 output/playwright/
 .playwright-cli/
+
+output/

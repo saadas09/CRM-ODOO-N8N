@@ -15,6 +15,10 @@ lead=crm('read',[[args.lead_id]],{'fields':['contact_name','email_from','partner
 if lead['sd_notification_at']:
     print('Notification déjà confirmée : aucun envoi.')
     raise SystemExit(0)
+reservation=crm('sd_reserve_delivery',[[args.lead_id], 'notification'])
+if not reservation:
+    print('Envoi bloque : deja reserve ou ineligible. Reconciliation requise si ambigu.')
+    raise SystemExit(0)
 message=EmailMessage()
 message['From']='SmartDigital <contact@smartdigital.test>'
 message['To']='commercial@smartdigital.test'
@@ -24,6 +28,10 @@ message.set_content('\n'.join(f'{key} : {lead[key]}' for key in ['contact_name',
     f"\nFiche : http://localhost:8069/web#id={args.lead_id}&model=crm.lead&view_type=form")
 # Run SMTP inside the project network; SMTP is deliberately not published on the host.
 source="import smtplib\nwith smtplib.SMTP('mailpit',1025,timeout=10) as smtp:\n    smtp.sendmail('contact@smartdigital.test',['commercial@smartdigital.test'],"+repr(message.as_bytes())+")\n"
-subprocess.run(['docker','compose','exec','-T','odoo','python3','-'],cwd=ROOT,input=source,text=True,check=True)
-crm('write',[[args.lead_id],{'sd_notification_at':datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}])
-print(f'Notification locale reprise et confirmée pour le lead {args.lead_id}.')
+try:
+    subprocess.run(['docker','compose','exec','-T','odoo','python3','-'],cwd=ROOT,input=source,text=True,check=True)
+except subprocess.CalledProcessError:
+    crm('sd_finish_delivery',[[args.lead_id],reservation,'unknown'])
+    raise
+crm('sd_finish_delivery',[[args.lead_id],reservation,'sent'])
+print('Notification confirmee.')

@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from psycopg2.errors import UniqueViolation, SerializationFailure
 
 
 class Lead(models.Model):
@@ -26,6 +27,7 @@ class Lead(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        self.check_access_rights('create')
         result = self.browse()
         for vals in vals_list:
             key = vals.get('sd_submission_id')
@@ -36,5 +38,12 @@ class Lead(models.Model):
                 if existing:
                     result += existing
                     continue
-            result += super().create([vals])
+            try:
+                with self.env.cr.savepoint():
+                    result += super().create([vals])
+            except UniqueViolation as error:
+                if key and error.diag.constraint_name == 'crm_lead_sd_submission_unique':
+                    # Odoo RPC retries serialization failures with a fresh snapshot.
+                    raise SerializationFailure('Concurrent submission; retry transaction') from error
+                raise
         return result

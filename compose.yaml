@@ -1,4 +1,4 @@
-name: smartdigital
+name: ${COMPOSE_PROJECT_NAME:-smartdigital}
 services:
   db:
     image: postgres@sha256:78df81b1442dcc764c1104154da7162635e40cfffe67579c42a1c1b96dfc209c # PostgreSQL 16
@@ -22,7 +22,7 @@ services:
       USER: odoo
       PASSWORD: ${POSTGRES_PASSWORD}
     command: [odoo, --database=smartdigital, --db-filter=^smartdigital$, --without-demo=all]
-    ports: ["127.0.0.1:8069:8069"]
+    ports: ["127.0.0.1:${ODOO_PORT:-8069}:8069"]
     volumes:
       - odoo_data:/var/lib/odoo
       - ./odoo/addons:/mnt/extra-addons:ro
@@ -34,26 +34,28 @@ services:
     restart: unless-stopped
   mailpit:
     image: axllent/mailpit@sha256:df6c2541907e1be6fac21f509927cf6ed771617a1f4b361ef66d97bd05593d2d # Mailpit 1.27.4
-    ports: ["127.0.0.1:8025:8025"]
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
     volumes: ["mail_data:/data"]
     environment:
       MP_DATABASE: /data/mailpit.db
     restart: unless-stopped
   n8n:
     image: docker.n8n.io/n8nio/n8n@sha256:3db21366be1d3c77c1708963129c051948573019659e8873e0294be035ffc1b2
-    ports: ["127.0.0.1:5678:5678"]
+    ports: ["127.0.0.1:${N8N_PORT:-5678}:5678"]
     environment:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
       N8N_SECURE_COOKIE: "false"
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
       GENERIC_TIMEZONE: Africa/Casablanca
       TZ: Africa/Casablanca
-      WEBHOOK_URL: http://localhost:5678/
+      WEBHOOK_URL: http://localhost:${N8N_PORT:-5678}/
+      N8N_CUSTOM_EXTENSIONS: /project/custom
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
     volumes:
       - n8n_data:/home/node/.n8n
       - ./workflows:/project/workflows
+      - ./scripts/n8n_custom:/project/custom:ro
       - ./.local:/project/local
     healthcheck:
       test: [CMD, node, -e, "fetch('http://localhost:5678/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

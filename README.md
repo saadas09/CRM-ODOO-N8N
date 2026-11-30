@@ -1,3 +1,5 @@
+> Reprise du 30 novembre sur le PC de Saad : voir [le guide de demonstration](docs/HANDOFF_SAAD.md) et [les resultats verifies](docs/FINAL_ACCEPTANCE.md). Les adresses ci-dessous sont les valeurs par defaut, pas les ports du profil Saad.
+
 # SmartDigital — Parcours client n8n × Odoo
 
 Projet académique réalisé à partir du plan et du PDF fournis : formulaire web, lead CRM, enrichissement et score, bienvenue, notification commerciale, puis relance conditionnelle à J+3.

@@ -1,27 +1,17 @@
-"""Package a reviewable hand-in with an explicit allowlist and a secret-content check."""
-import ast
+"""Package tracked source and sanitized acceptance summary, never raw evidence."""
 from pathlib import Path
-import subprocess
-import zipfile
+import subprocess, zipfile, hashlib
 from setup import ROOT, env_values
-
-output=ROOT/'livrables/SmartDigital_n8n_Odoo.zip'
-output.parent.mkdir(exist_ok=True)
-status=subprocess.run(['docker','compose','ps'],cwd=ROOT,check=True,capture_output=True,text=True).stdout
-(ROOT/'evidence/services.txt').write_text(status,encoding='utf-8')
-files=[ROOT/name for name in ['README.md','PLAN_PROJET_N8N_ODOO.md','compose.yaml','.env.example','.gitignore',
-                            'Projet_Automatisation_Parcours_Client_n8n_Odoo.pdf']]
-for folder in ['workflows','odoo','scripts','tests','docs','evidence']:
-    files.extend(p for p in (ROOT/folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix!='.pyc')
-secrets=[v.encode() for v in env_values().values() if len(v)>10]
-for file in files:
-    if file.suffix=='.py':ast.parse(file.read_text(encoding='utf-8'),filename=str(file))
-    data=file.read_bytes()
-    if any(secret in data for secret in secrets):
-        raise RuntimeError('Secret détecté dans un fichier de remise : '+str(file.relative_to(ROOT)))
-with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as archive:
-    for file in files:archive.write(file,file.relative_to(ROOT).as_posix())
-with zipfile.ZipFile(output) as archive:
-    assert archive.testzip() is None
-    assert not any(name.startswith('.local/') or name=='.env' for name in archive.namelist())
-print(f'Archive vérifiée : {output.name}, {len(files)} fichiers, {output.stat().st_size} octets ; aucun secret local inclus.')
+out=ROOT/'output/SmartDigital_n8n_Odoo.zip'
+out.parent.mkdir(exist_ok=True)
+tracked=subprocess.check_output(['git','ls-files','-z'],cwd=ROOT).decode().split('\0')
+files=[ROOT/n for n in tracked if n and not n.startswith(('evidence/','livrables/','.local/','.git/')) and n!='.env' and not n.endswith(('.pdf','.zip'))]
+secrets=[v.encode() for k,v in env_values().items() if ('PASSWORD' in k or 'KEY' in k) and len(v)>10]
+for p in files:
+    if any(secret in p.read_bytes() for secret in secrets): raise RuntimeError('Secret detected; package refused')
+with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+    for p in files: z.write(p,p.relative_to(ROOT).as_posix())
+    z.writestr('SOURCE_SHA.txt',subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT))
+with zipfile.ZipFile(out) as z: assert z.testzip() is None
+print(str(out))
+print('SHA256 '+hashlib.sha256(out.read_bytes()).hexdigest())

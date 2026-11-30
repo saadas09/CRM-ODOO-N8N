@@ -1,0 +1,62 @@
+{
+  "leads": 5,
+  "scores": [
+    100,
+    70,
+    30,
+    30,
+    80
+  ],
+  "welcome": 5,
+  "notification": 5,
+  "followup": 4,
+  "sara_followup": 0,
+  "mailpit_messages": 14,
+  "duplicate_retry": "passed",
+  "human_time": "non mesure",
+  "mode": "demo 1 minute",
+  "initial_candidate": "a889ffb6c2cb46759e4b08c6b607883a77383735",
+  "fresh_odoo_tests": {
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  "upgrade_odoo_tests": {
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  "persistence_2_minutes": "waiting -> n8n restart -> success",
+  "concurrency": "one lead, one reservation winner, unknown blocked",
+  "rights": {
+    "create_read_write": true,
+    "delete_denied": true,
+    "administration_denied": true
+  },
+  "robustness": [
+    {
+      "gate": "sd-opposition",
+      "passed": true
+    },
+    {
+      "gate": "sd-archive",
+      "passed": true
+    },
+    {
+      "gate": "sd-closed",
+      "passed": true
+    },
+    {
+      "gate": "CRM unreadable at deadline blocks send",
+      "passed": true
+    },
+    {
+      "gate": "SMTP failure remains blocked without automatic resend",
+      "passed": true
+    },
+    {
+      "gate": "unknown accepted SMTP reconciled in Mailpit, still blocked",
+      "passed": true
+    }
+  ]
+}

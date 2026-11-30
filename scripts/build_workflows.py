@@ -61,29 +61,16 @@ def build(demo):
         'formFields': {'values': fields}, 'responseMode': 'onReceived',
         'options': {'buttonLabel': 'Envoyer ma demande'}}, 0, version=2.2,
         webhookId='smartdigital-demo' if demo else 'smartdigital')
-    node('Valider et normaliser', 'code', {'jsCode': """
-const f = $input.first().json;
-const full_name = String(f['Nom complet'] ?? '').trim();
-const email = String(f['E-mail'] ?? '').trim().toLowerCase();
-const company = String(f['Entreprise'] ?? '').trim();
-const service = String(f['Service demandé'] ?? '');
-const raw = f['Budget estimé (DH)'];
-const budget_mad = Number(raw);
-const urgency = f['Urgence'];
-if (!full_name || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Nom ou e-mail invalide');
-if (raw === '' || raw == null || !Number.isFinite(budget_mad) || budget_mad < 0) throw new Error('Budget invalide');
-if (!['IA','Développement web','Application mobile','Conseil'].includes(service)) throw new Error('Service invalide');
-if (!['Urgent','Normal'].includes(urgency)) throw new Error('Urgence invalide');
-if (!f.submittedAt) throw new Error('Horodatage de soumission absent');
-return [{json:{submission_id: 'form-' + f.submittedAt + ':' + email, received_at: new Date(f.submittedAt).toISOString(),
-full_name, email, company, service, budget_mad, urgent:urgency==='Urgent', source:'formulaire web'}}];
-"""}, 240, version=2)
+    shared = (ROOT / 'scripts/scoring.js').read_text(encoding='utf-8').split("if (typeof module")[0]
+    node('Valider et normaliser', 'code', {
+        'jsCode': shared + "\nreturn [{json:normalizeSubmission($input.first().json)}];"
+    }, 240, version=2)
     create = dict(name="={{ $json.full_name + ' - ' + $json.service }}", type='lead', contact_name='={{ $json.full_name }}',
         email_from='={{ $json.email }}', partner_name='={{ $json.company }}', sd_submission_id='={{ $json.submission_id }}',
         sd_service='={{ $json.service }}', sd_budget='={{ $json.budget_mad }}', sd_urgent='={{ $json.urgent }}',
         sd_source='formulaire web', sd_received="={{ $json.received_at.replace('T',' ').slice(0,19) }}")
     odoo('Créer ou retrouver le lead', 'create', create, x=480)
-    scoring = (ROOT / 'scripts/scoring.js').read_text(encoding='utf-8').split("if (typeof module")[0]
+    scoring = shared
     scoring += "\nconst lead = $('Valider et normaliser').first().json; return [{json:{...lead, lead_id:$input.first().json.id, ...scoreLead(lead)}}];"
     node('Enrichir et scorer', 'code', {'jsCode': scoring}, 720, version=2)
     odoo('Sauvegarder la qualification', 'update', dict(sd_score='={{ $json.score }}', sd_category='={{ $json.category }}',
@@ -122,8 +109,40 @@ full_name, email, company, service, budget_mad, urgent:urgency==='Urgent', sourc
     link('Notifier les commerciaux', 'Erreur notification à reprendre', 1)
     link('Bienvenue nécessaire ?', 'Attendre avant relance', 1)
     link('Relancer ?', 'Fin sans relance', 1)
+    # Reserve in a committed Odoo RPC before any SMTP attempt.
+    def rpc(name, method, x, y, **params):
+        result = node(name, 'smartDigitalRpc', dict(method=method, leadId=leadid, **params), x, y,
+            credentials={'odooApi': {'id':'smartdigital-odoo','name':'SmartDigital Odoo'}})
+        nodes[-1]['type'] = 'CUSTOM.smartDigitalRpc'
+        return result
+    for kind, sender, confirm, guard in [
+        ('welcome', next(n['name'] for n in nodes if n['name'].startswith('Bienvenue personnalis')), 'Confirmer la bienvenue', next(n['name'] for n in nodes if n['name'].startswith('Bienvenue n'))),
+        ('notification', 'Notifier les commerciaux', 'Confirmer la notification', next(n['name'] for n in nodes if n['name'].startswith('Notification n'))),
+        ('followup', next(n['name'] for n in nodes if n['name'].startswith('Relance personnalis')), 'Confirmer la relance', 'Relancer ?')]:
+        reserve = 'Reserver ' + kind
+        allowed = 'Reservation obtenue ' + kind
+        reread = 'Relire avant SMTP ' + kind
+        eligible = 'Encore eligible ' + kind
+        unknown = 'Resultat SMTP inconnu ' + kind
+        rpc(reserve, 'sd_reserve_delivery', 1600, 600, kind=kind)
+        condition(allowed, 'Number.isInteger($json.result) && $json.result > 0', 1800, 600)
+        odoo(reread, 'get', ident=leadid, x=2000, y=600)
+        expression = '!!$json.id && $json.active && !$json.sd_opt_out'
+        if kind == 'followup': expression += ' && !$json.sd_handled && $json.probability < 100 && !!$json.sd_welcome_at'
+        condition(eligible, expression, 2200, 600)
+        connections[guard]['main'][0] = [dict(node=reserve,type='main',index=0)]
+        link(reserve, allowed); link(allowed, reread); link(reread, eligible); link(eligible, sender)
+        target = next(n for n in nodes if n['name'] == confirm)
+        target['type'] = 'CUSTOM.smartDigitalRpc'
+        target['parameters'] = dict(method='sd_finish_delivery',leadId=leadid,
+            reservationId="={{ $('" + reserve + "').first().json.result }}",outcome='sent')
+        next(n for n in nodes if n['name'] == sender)['onError'] = 'continueErrorOutput'
+        connections[sender]['main'] = [[dict(node=confirm,type='main',index=0)],[]]
+        rpc(unknown, 'sd_finish_delivery', 2400, 600,
+            reservationId="={{ $('" + reserve + "').first().json.result }}",outcome='unknown')
+        link(sender,unknown,1)
     return dict(id='smartdigital-demo' if demo else 'smartdigital-final', name='SmartDigital — Démonstration 1 minute' if demo else 'SmartDigital — Parcours client J+3',
-        nodes=nodes, connections=connections, active=False, settings={'executionOrder': 'v1', 'timezone':'Africa/Casablanca', 'saveDataSuccessExecution':'all', 'saveDataErrorExecution':'all'}, pinData={})
+        nodes=nodes, connections=connections, active=False, settings={'executionOrder': 'v1', 'timezone':'Africa/Casablanca', 'saveDataSuccessExecution':'none', 'saveDataErrorExecution':'none'}, pinData={})
 
 
 if __name__ == '__main__':

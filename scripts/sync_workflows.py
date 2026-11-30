@@ -1,4 +1,4 @@
-"""Save current definitions in n8n, publish demo only, and export sanitized instance copies."""
+"""Install generated definitions in n8n without rewriting the versioned source exports."""
 import json
 from n8n_local import session
 from setup import ROOT
@@ -13,7 +13,9 @@ for filename in ['workflow_n8n_odoo.json','workflow_n8n_odoo_demo.json']:
     if ident == 'smartdigital-demo':
         api('/rest/workflows/' + ident + '/activate', {'versionId':saved['versionId']}, 'POST')
     exported = api('/rest/workflows/' + ident)['data']
-    clean = {k:exported[k] for k in ['id','name','nodes','connections','settings']}
-    clean.update(active=False,pinData={})
-    (ROOT / 'workflows' / filename).write_text(json.dumps(clean,ensure_ascii=False,indent=2),encoding='utf-8')
-    print(ident + ' : enregistré, exporté sans données d’exécution.')
+    clean = {k: exported[k] for k in ['id', 'name', 'nodes', 'connections', 'settings']}
+    clean.update(active=False, pinData={})
+    snapshot = ROOT / '.local' / ('installed_' + filename)
+    snapshot.parent.mkdir(exist_ok=True)
+    snapshot.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding='utf-8')
+    print(ident + ' : installé ; copie de contrôle dans .local, source conservée.')
